@@ -4157,6 +4157,18 @@ Hooks.once("init", () => {
   // Initialize Actor Directory Filters
   ActorDirectoryFilter.init();
 
+  // Register elemental fantastic-hit status effects so toggleStatusEffect() resolves them.
+  const _registeredIds = new Set();
+  for (const entry of Object.values(MARVEL_MULTIVERSE.elements)) {
+    if (!entry.statusId || _registeredIds.has(entry.statusId)) continue;
+    _registeredIds.add(entry.statusId);
+    CONFIG.statusEffects.push({
+      id: entry.statusId,
+      name: entry.statusId.charAt(0).toUpperCase() + entry.statusId.slice(1),
+      img: `systems/marvel-multiverse/icons/statuses/${entry.statusId}.svg`,
+    });
+  }
+
   // Preload Handlebars templates.
   return preloadHandlebarsTemplates();
 });

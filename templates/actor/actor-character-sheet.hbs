@@ -81,21 +81,35 @@
         </div>
         <div class="flexcol -static-children -gap-sm -space-between">
           <div class="flexrow -nowrap -gap-sm">
-            <div class="mm-styled-field -flex-relative">
+            <div class="mm-styled-field mm-codename-field">
               <label class="mm-styled-label -align-left" for="name"><span>Codename</span></label>
               <div class="mm-styled-input">
                 <input name="name" type="text" value="{{actor.name}}" placeholder="Codename"/>
               </div>
             </div>
-            <div class="mm-styled-field -flex-relative">
+            <div class="mm-styled-field mm-team-maneuver-field">
               <label class="mm-styled-label -align-right"><span>Team Maneuver</span></label>
               <div class="mm-styled-input team-maneuver">
-                <select name="system.teamManeuver.maneuverType">
-                  {{selectOptions teamManeuverTypes selected=system.teamManeuver.maneuverType labelAttr="label" blank=""}}
+                <select name="system.teamManeuver._selection">
+                  <option value=""></option>
+                  <optgroup label="Generic">
+                    {{#each teamManeuverOptions.generic}}
+                      <option value="{{this.value}}" {{#if (eq this.value ../teamManeuverSelected)}}selected{{/if}}>{{this.label}}</option>
+                    {{/each}}
+                  </optgroup>
+                  {{#each teamManeuverOptions.groups}}
+                    <optgroup label="{{this.label}}">
+                      {{#each this.options}}
+                        <option value="{{this.value}}" {{#if (eq this.value ../../teamManeuverSelected)}}selected{{/if}}>{{this.label}}</option>
+                      {{/each}}
+                    </optgroup>
+                  {{/each}}
                 </select>
-                <select name="system.teamManeuver.level">
-                  {{selectOptions teamManeuverLevels selected=system.teamManeuver.level}}
-                </select>
+                {{#if showLevelPicker}}
+                  <select name="system.teamManeuver.level">
+                    {{selectOptions teamManeuverLevels selected=system.teamManeuver.level}}
+                  </select>
+                {{/if}}
               </div>
             </div>
           </div>
@@ -107,7 +121,7 @@
                 <div class="flexcol mm-input -static-children">
                   <input type="number" name="system.health.value" value="{{system.health.value}}" data-dtype="Number"/>
                   <hr />
-                  <input type="number" name="system.health.max" value="{{system.health.max}}" data-dtype="Number"/>
+                  <span class="mm-derived-value">{{system.health.max}}</span>
                 </div>
               </div>
               <div class="mm-stat-corner-block">
@@ -116,6 +130,14 @@
                   {{#if (gt system.healthDamageReduction 0)}}-{{/if}}{{system.healthDamageReduction}}
                 </div>
               </div>
+              {{#if (gt system.conditionDamageReduction 0)}}
+              <div class="mm-stat-corner-block" style="top: auto; bottom: 0;">
+                <label class="mm-label -sm">Condition DR</label>
+                <div class="mm-input">
+                  -{{system.conditionDamageReduction}}/turn
+                </div>
+              </div>
+              {{/if}}
             </div>
             {{!-- Focus & Focus DR --}}
             <div class="flexrow -relative">
@@ -124,7 +146,7 @@
                 <div class="flexcol mm-input -static-children">
                   <input type="number" name="system.focus.value" value="{{system.focus.value}}" data-dtype="Number"/>
                   <hr />
-                  <input type="number" name="system.focus.max" value="{{system.focus.max}}" data-dtype="Number"/>
+                  <span class="mm-derived-value">{{system.focus.max}}</span>
                 </div>
               </div>
               <div class="mm-stat-corner-block">
@@ -142,7 +164,7 @@
                   {{#each system.movement as |mvmnt|}}
                     {{#if mvmnt.active }}
                       <div class="flexrow -gap-sm">
-                        <span>{{mvmnt.label}}:</span><span>{{mvmnt.value}}</span>
+                        <span>{{mvmnt.label}}:</span><span>{{mvmnt.value}}{{#if (gt mvmnt.noncom mvmnt.value)}} ({{mvmnt.noncom}}){{/if}}</span>
                       </div>
                     {{/if}}
                   {{/each}}
@@ -151,7 +173,7 @@
               <div class="mm-stat-corner-block rollable roll-initiative" data-action="rollInitiative">
                 <label class="mm-label -sm">Initative</label>
                 <div class="mm-input">
-                  {{system.attributes.init.value}} {{#if system.attributes.init.edge }}<span>E</span>{{/if}}
+                  {{numberSign system.attributes.init.value}} {{#if system.attributes.init.edge }}<span>E</span>{{/if}}
                 </div>
               </div>
             </div>
@@ -168,7 +190,7 @@
               </li>
               {{#each system.abilities as |ability key|}}
                 <li>
-                  <div class="mm-ability-name rollable" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.value" data-label="{{ability.label}}">
+                  <div class="mm-ability-name rollable" data-roll-type="ability" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.value" data-label="{{ability.label}}" data-ability-key="{{key}}">
                     {{#if (eq key "mle")}}
                       Melee
                     {{else if (eq key "agl")}}
@@ -190,7 +212,7 @@
                     <div>{{ability.defense}}</div>
                   </div>
                   <div>
-                    <span class="rollable" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.noncom" data-label="{{ability.label}}">{{numberFormat ability.noncom decimals=0 sign=true}}</span>
+                    <span class="rollable" data-roll-type="noncom" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.noncom" data-label="{{ability.label}}" data-ability-key="{{key}}">{{numberFormat ability.noncom decimals=0 sign=true}}</span>
                   </div>
                 </li>
               {{/each}}
@@ -219,8 +241,9 @@
       <div class="flexrow -gap-sm -nowrap">
         {{!-- Powers --}}
         <div class="mm-styled-container mm-powers-block">
-          <h3>Powers</h3>
+          <h3>Powers ({{#if powerCount}}{{powerCount}}{{else}}0{{/if}})</h3>
           <div class="mm-styled-container-body">
+            {{#if hasElementalPowers}}
             <div class="mm-styled-field -sm">
               <label class="mm-styled-label -align-left"><span>Default Element</span></label>
               <div class="mm-styled-input">
@@ -229,6 +252,17 @@
                 </select>
               </div>
             </div>
+            {{/if}}
+            {{#if hasMeleeWeaponPowers}}
+            <div class="mm-styled-field -sm">
+              <label class="mm-styled-label -align-left"><span>Default Weapon Type</span></label>
+              <div class="mm-styled-input">
+                <select name="system.defaultWeaponType">
+                  {{selectOptions weaponTypes selected=system.defaultWeaponType labelAttr="label" blank=""}}
+                </select>
+              </div>
+            </div>
+            {{/if}}
             {{> "systems/marvel-multiverse/templates/actor/parts/actor-powers.hbs"}}
           </div>
         </div>
@@ -251,6 +285,7 @@
            {{> "systems/marvel-multiverse/templates/actor/parts/actor-details.hbs"}}
         </div>
         {{> "systems/marvel-multiverse/templates/actor/parts/actor-biography.hbs"}}
+        {{> "systems/marvel-multiverse/templates/actor/parts/actor-alternate-forms.hbs"}}
       </div>
     </div>
 
@@ -261,6 +296,7 @@
         <div class="mm-styled-container-body">
           {{> "systems/marvel-multiverse/templates/actor/parts/actor-weapons.hbs"}}
           {{> "systems/marvel-multiverse/templates/actor/parts/actor-items.hbs"}}
+          {{> "systems/marvel-multiverse/templates/actor/parts/actor-equipment.hbs"}}
         </div>
       </div>
 

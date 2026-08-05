@@ -13,6 +13,7 @@
 @use "components/fields";
 @use "components/items";
 @use "components/tabs";
+@use "components/sidebar-filters";
 
 
 
@@ -40,4 +41,6 @@
 //Sheets
 @include meta.load-css('sheets/sheet');
 @include meta.load-css('sheets/actor');
+@include meta.load-css('sheets/vehicle');
+@include meta.load-css('sheets/headquarters');
 @include meta.load-css('sheets/item');

@@ -2,18 +2,28 @@
   "Actor": {
     "types": [
       "character",
-      "npc"
+      "npc",
+      "vehicle",
+      "headquarters"
     ]
   },
   "Item": {
     "types": [
       "item",
+      "iconicItem",
       "weapon",
       "trait",
       "tag",
       "origin",
       "occupation",
-      "power"
+      "power",
+      "powerSet",
+      "restriction",
+      "battleSuit",
+      "equipment",
+      "vehicleWeapon",
+      "hqTag",
+      "hqTrait"
     ]
   }
 }

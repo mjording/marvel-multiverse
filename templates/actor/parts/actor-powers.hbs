@@ -2,7 +2,7 @@
   {{#if powers}}
     <ol class="mm-item-list">
       <li class="flexrow item mm-item-header">
-        <span>{{localize "MARVEL_MULTIVERSE.Item.Power.PowerSET" set=powerSet}}</span>
+        <span>{{powerSet}}</span>
         <hr />
         <div class="item-controls">
           <a
@@ -20,14 +20,11 @@
           <div class="item-name mm-item-name">
             <a class="rollable"
               {{#if item.system.ability }}
-                data-formula="{1d6,1dm,1d6}+@abilities.{{item.system.ability}}.value" data-label="{{item.system.ability}}" data-damagetype="{{item.system.damageType}}" data-item-id="{{item._id}}" | {{ item.name }}"
+                data-formula="{1d6,1dm,1d6}+@abilities.{{item.system.ability}}.value" data-label="{{item.system.ability}}" data-ability-key="{{item.system.ability}}" data-damagetype="{{item.system.damageType}}" data-item-id="{{item._id}}" | {{ item.name }}"
               {{else}}
                 data-roll-type="item" data-item-id="{{item._id}}"
               {{/if}}
-              <span>{{item.name}}</span>
-              {{#if item.system.cost }}
-                <span>Cost: {{item.system.cost}}</span>
-              {{/if}}
+              <span>{{item.name}}{{#if item.system.detail}}: <span style="text-transform:none;">{{item.system.detail}}</span>{{/if}}</span>
             </a>
           </div>
           <div class="item-controls">

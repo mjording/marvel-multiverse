@@ -54,14 +54,14 @@ export class ChatMessageMarvel extends ChatMessage {
       chatCard.find(".effects-tray .effect").each((i, el) => {
         if (
           !game.user.isGM &&
-          (el.dataset.transferred === "false" || this.user.id !== game.user.id)
+          (el.dataset.transferred === "false" || this.author.id !== game.user.id)
         )
           el.remove();
       });
 
       // If the user is the message author or the actor owner, proceed
       const actor = game.actors.get(this.speaker.actor);
-      if (game.user.isGM || actor?.isOwner || this.user.id === game.user.id) {
+      if (game.user.isGM || actor?.isOwner || this.author.id === game.user.id) {
         const summonsButton = chatCard[0].querySelector(
           'button[data-action="summon"]'
         );
@@ -105,7 +105,7 @@ export class ChatMessageMarvel extends ChatMessage {
     if (this.isContentVisible) {
       nameText = this.alias;
     } else {
-      nameText = this.user.name;
+      nameText = this.author.name;
     }
 
     const avatar = document.createElement("div");
@@ -243,12 +243,12 @@ export class ChatMessageMarvel extends ChatMessage {
     const messageId =
       eventTarget.closest("[data-message-id]").dataset.messageId;
     const fantastic = eventTarget.parentNode.querySelector(
-      "li.roll.marvel-roll.fantastic"
+      "li.roll.marvel-roll.fantastic:not(.discarded)"
     );
 
     const messageHeader = eventTarget.closest("li.chat-message");
     const flavorText =
-      messageHeader.querySelector("span.flavor-text").innerHTML;
+      messageHeader.querySelector("span.flavor-text")?.innerHTML ?? "";
 
     this._handleDamageChatButton(messageId, flavorText, fantastic);
   }
@@ -260,10 +260,13 @@ export class ChatMessageMarvel extends ChatMessage {
    * @param {string} fantastic
    */
   async _handleDamageChatButton(messageId, flavorText, fantastic) {
-    const re = /ability:\s(?<ability>\w*)/;
-    const dmgTypeRe = /damagetype:\s(?<damageType>\w*)/;
-    const ability = re.exec(flavorText).groups.ability;
+    const re = /(?:\[ability\]|ability:)\s*(?<ability>\w+)/i;
+    const dmgTypeRe = /(?:\[damageType\]|damage\s*type:)\s*(?<damageType>\w+)/i;
+    const elementRe = /(?:\[element\]|element:)\s*(?<element>\w+)/i;
+    const ability = re.exec(flavorText)?.groups?.ability;
+    if (!ability) return;
     const damageType = dmgTypeRe.exec(flavorText)?.groups?.damageType;
+    const elementMatch = elementRe.exec(flavorText)?.groups?.element;
     const abilityAbr = MARVEL_MULTIVERSE.damageAbilityAbr[ability] ?? ability;
     const chatMessage = game.messages.get(messageId);
     const sixOneSixPool = chatMessage.rolls[0].terms[0];
@@ -276,7 +279,7 @@ export class ChatMessageMarvel extends ChatMessage {
     const damageMultiplier =
       actor.system.abilities[abilityAbr].damageMultiplier;
 
-    const targetTokens = canvas.tokens.objects.children.filter(
+    const targetTokens = (canvas.tokens?.objects?.children ?? []).filter(
       (t) => t.isTargeted
     );
 
@@ -289,7 +292,11 @@ export class ChatMessageMarvel extends ChatMessage {
         damageType && damageType === "focus"
           ? t.system.focusDamageReduction
           : t.system.healthDamageReduction;
-      const dmgMultiplier = damageMultiplier - damageReduction;
+      // Rulebook: once DR meets or exceeds the damage multiplier the attack
+      // "does no damage at all, not even from the attacker's Ability score
+      // bonus". Clamping first also stops DR above the multiplier producing a
+      // negative total.
+      const dmgMultiplier = Math.max(0, damageMultiplier - damageReduction);
       let dmg =
         dmgMultiplier === 0
           ? 0
@@ -307,7 +314,9 @@ export class ChatMessageMarvel extends ChatMessage {
     });
 
     if (damageContent.length === 0) {
-      let dmg = marvelDie.total * damageMultiplier + abilityValue;
+      // Same rule with no target selected: a multiplier of 0 deals nothing.
+      let dmg =
+        damageMultiplier <= 0 ? 0 : marvelDie.total * damageMultiplier + abilityValue;
       if (fantastic) {
         dmg = dmg * 2;
       }
@@ -319,7 +328,25 @@ export class ChatMessageMarvel extends ChatMessage {
         } &#42; damage multiplier: ${damageMultiplier} + ${ability} score ${abilityValue} of damage.</p>`
       );
     }
-    // const content = `<p>Delivers <b>${dmg}</b> points re: MarvelDie: ${marvelDie.total} &#42; damage multiplier: &#40; ${actor.system.abilities[abilityAbr].damageMultiplier} - damageReduction: ${damageReduction} &#61; ${damageMultiplier} &#41; + ${ability} score ${abilityValue} of damage.</p>`;
+    if (fantastic && elementMatch) {
+      const elementConfig = CONFIG.MARVEL_MULTIVERSE.elements[elementMatch];
+      if (elementConfig) {
+        damageContent.push(
+          `<p><b>Fantastic Elemental Effect (${elementConfig.label}):</b> ${elementConfig.fantasticEffect}</p>`
+        );
+        if (elementConfig.statusId) {
+          for (const target of targets) {
+            await target.toggleStatusEffect(elementConfig.statusId, { active: true });
+            const cdr = target.system.conditionDamageReduction ?? 0;
+            if (cdr > 0) {
+              damageContent.push(
+                `<p style="font-size:11px;color:#555;"><b>${target.name}</b> has Condition DR ${cdr}/turn</p>`
+              );
+            }
+          }
+        }
+      }
+    }
 
     const msgData = {
       speaker: ChatMessageMarvel.getSpeaker({ actor: actor }),

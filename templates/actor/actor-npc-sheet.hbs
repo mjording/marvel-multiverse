@@ -30,10 +30,14 @@
                 <div class="mm-stat-block">
                   <label class="mm-label" for="system.health.value">Health</label>
                   <div class="mm-input">
-                    <input type="number" name="system.health.value" value="{{system.health.value}}" data-dtype="Number"/> | <input type="number" name="system.health.max" value="{{system.health.max}}" data-dtype="Number"/>
+                    <input type="number" name="system.health.value" value="{{system.health.value}}" data-dtype="Number"/> | <span class="mm-derived-value">{{system.health.max}}</span>
                     <span><label class="mm-label" for="system.health.damage-reduction">DR</label>
                     {{#if (gt system.healthDamageReduction 0)}}-{{/if}}
                     {{system.healthDamageReduction}}</span>
+                    {{#if (gt system.conditionDamageReduction 0)}}
+                    <span><label class="mm-label">CDR</label>
+                    -{{system.conditionDamageReduction}}/turn</span>
+                    {{/if}}
                   </div>
                 </div>
               </div>
@@ -43,7 +47,7 @@
                   <div class="mm-stat-block">
                     <label class="mm-label" for="system.focus.value">Focus</label>
                     <div class="mm-input">
-                      <input type="number" name="system.focus.value" value="{{system.focus.value}}" data-dtype="Number"/> | <input type="number" name="system.focus.max" value="{{system.focus.max}}" data-dtype="Number"/>
+                      <input type="number" name="system.focus.value" value="{{system.focus.value}}" data-dtype="Number"/> | <span class="mm-derived-value">{{system.focus.max}}</span>
                       <span><label class="mm-label" for="system.health.damage-reduction">DR</label>
                       {{#if (gt system.focusDamageReduction 0)}}-{{/if}}
                       {{system.focusDamageReduction}}</span>
@@ -64,7 +68,7 @@
                   </li>
                   {{#each system.abilities as |ability key|}}
                     <li>
-                      <div class="mm-npc-ability-name rollable" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.value" data-label="{{ability.label}}">
+                      <div class="mm-npc-ability-name rollable" data-roll-type="ability" data-formula="{1d6,1dm,1d6}+@abilities.{{key}}.value" data-label="{{ability.label}}" data-ability-key="{{key}}">
                         {{#if (eq key "mle")}}
                           Melee
                         {{else if (eq key "agl")}}
@@ -152,6 +156,26 @@
           <div class="mm-styled-container mm-powers-block">
             <h3>Powers</h3>
             <div class="mm-styled-container-body">
+              {{#if hasElementalPowers}}
+              <div class="mm-styled-field -sm">
+                <label class="mm-styled-label -align-left"><span>Default Element</span></label>
+                <div class="mm-styled-input">
+                  <select name="system.defaultElement">
+                    {{selectOptions elements selected=system.defaultElement labelAttr="label" blank=""}}
+                  </select>
+                </div>
+              </div>
+              {{/if}}
+              {{#if hasMeleeWeaponPowers}}
+              <div class="mm-styled-field -sm">
+                <label class="mm-styled-label -align-left"><span>Default Weapon Type</span></label>
+                <div class="mm-styled-input">
+                  <select name="system.defaultWeaponType">
+                    {{selectOptions weaponTypes selected=system.defaultWeaponType labelAttr="label" blank=""}}
+                  </select>
+                </div>
+              </div>
+              {{/if}}
               {{> "systems/marvel-multiverse/templates/actor/parts/actor-powers.hbs"}}
             </div>
           </div>
@@ -163,6 +187,14 @@
               {{> "systems/marvel-multiverse/templates/actor/parts/actor-tags.hbs"}}
             </div>
           </div>
+          {{!-- Equipment --}}
+          <div class="mm-styled-container mm-gear-block">
+            <h3>Gear</h3>
+            <div class="mm-styled-container-body">
+              {{> "systems/marvel-multiverse/templates/actor/parts/actor-equipment.hbs"}}
+            </div>
+          </div>
+          {{> "systems/marvel-multiverse/templates/actor/parts/actor-alternate-forms.hbs"}}
         </div>
       </div>
   </header>

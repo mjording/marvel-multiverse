@@ -1,0 +1,174 @@
+<form class="{{cssClass}} vehicle flexcol" autocomplete="off">
+  {{!-- Sheet Header --}}
+  <header class="sheet-header">
+    <div class="flexrow">
+      <div class="flexcol -gap-sm -grow-2">
+        {{!-- Vehicle Name --}}
+        <div class="mm-styled-field">
+          <label class="mm-styled-label -align-left" for="name"><span>Name</span></label>
+          <div class="mm-styled-input">
+            <input name="name" type="text" value="{{actor.name}}" placeholder="Vehicle Name"/>
+          </div>
+        </div>
+
+        <div class="flexrow -nowrap mm-vehicle-portrait-row">
+          {{!-- Portrait --}}
+          <div class="mm-vehicle-portrait-block">
+            <div class="mm-hero-portrait">
+              <img src="{{actor.img}}" data-edit="img" title="{{actor.name}}"/>
+            </div>
+          </div>
+
+          {{!-- Stats row --}}
+          <div class="flexrow -nowrap mm-vehicle-header-stats">
+            {{!-- Health & DR --}}
+            <div class="flexrow -relative">
+              <div class="mm-stat-block">
+                <label class="mm-label" for="system.health.value">Health</label>
+                <div class="flexcol mm-input -static-children">
+                  <input type="number" name="system.health.value" value="{{system.health.value}}" data-dtype="Number"/>
+                  <hr />
+                  <input type="number" name="system.health.max" value="{{system.health.max}}" data-dtype="Number" min="0"/>
+                </div>
+              </div>
+              <div class="mm-stat-corner-block">
+                <label class="mm-label -sm">DR</label>
+                <div class="mm-input">
+                  <input type="number" name="system.damageReduction" value="{{system.damageReduction}}" data-dtype="Number"/>
+                </div>
+              </div>
+            </div>
+
+            {{!-- Size / Crew --}}
+            <div class="mm-vehicle-info-block">
+              <div class="mm-vehicle-info-field">
+                <label class="mm-vehicle-info-label">Size</label>
+                <select name="system.size">
+                  {{selectOptions vehicleSizeSelection selected=system.size}}
+                </select>
+              </div>
+              <div class="mm-vehicle-info-field">
+                <label class="mm-vehicle-info-label">Crew</label>
+                <span class="mm-vehicle-info-value">{{system.crew}}</span>
+              </div>
+              <div class="mm-vehicle-info-field">
+                <label class="mm-vehicle-info-label">Max Crew</label>
+                <input type="number" name="system.passengers" value="{{system.passengers}}" data-dtype="Number" min="1"/>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  {{!-- Sheet Tab Navigation --}}
+  <nav class="sheet-tabs tabs mm-tabs -four" data-group="primary">
+    <div class="sheet-tabs-wrapper">
+      <a class="item" data-tab="stats">Details</a>
+      <a class="item" data-tab="occupants">Crew</a>
+      <a class="item" data-tab="combat">Powers &amp; Weapons</a>
+      <a class="item" data-tab="profile">{{localize "MARVEL_MULTIVERSE.Vehicle.Profile"}}</a>
+    </div>
+  </nav>
+
+  {{!-- Sheet Body --}}
+  <section class="sheet-body">
+
+    {{!-- Details Tab --}}
+    <div class="tab flexcol" data-group="primary" data-tab="stats">
+      <div class="mm-vehicle-tab-scroll">
+
+        {{!-- Crash Damage & Safety Harness --}}
+        <div class="mm-styled-field -fill">
+          <label class="mm-styled-label -align-left"><span>{{localize "MARVEL_MULTIVERSE.Vehicle.CrashDamage"}}</span></label>
+          <div class="mm-styled-input mm-vehicle-crash-input">
+            <span class="mm-vehicle-crash-dm-prefix">&times;</span>
+            <input type="number" name="system.crashDamageMultiplier" value="{{system.crashDamageMultiplier}}" data-dtype="Number" min="0"/>
+            <label class="mm-vehicle-harness-label">
+              {{localize "MARVEL_MULTIVERSE.Vehicle.SafetyHarness"}}
+              <input type="checkbox" name="system.safetyHarness" {{checked system.safetyHarness}}/>
+            </label>
+          </div>
+        </div>
+
+        {{!-- Speeds --}}
+        <div class="mm-styled-container">
+          <h3>Speed</h3>
+          <ul class="mm-styled-container-body mm-vehicle-speed-list">
+            <li class="mm-vehicle-speed-header">
+              <span>Speed Type</span>
+              <span>Value</span>
+              <span>Active</span>
+            </li>
+            {{#each system.speed as |spd key|}}
+            <li class="mm-vehicle-speed-row">
+              <span class="mm-vehicle-speed-name">{{spd.label}}</span>
+              <input type="number" name="system.speed.{{key}}.value" value="{{spd.value}}" data-dtype="Number" min="0"/>
+              <input type="checkbox" name="system.speed.{{key}}.active" {{checked spd.active}}/>
+            </li>
+            {{/each}}
+          </ul>
+        </div>
+
+      </div>
+    </div>
+
+    {{!-- Occupants Tab --}}
+    <div class="tab flexcol" data-group="primary" data-tab="occupants">
+      <div class="mm-vehicle-tab-scroll">
+        <div class="mm-styled-container">
+          <h3>Crew</h3>
+          <div class="mm-styled-container-body mm-vehicle-occupants-drop-zone">
+            {{> "systems/marvel-multiverse/templates/actor/parts/actor-vehicle-occupants.hbs"}}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {{!-- Powers & Weapons Tab --}}
+    <div class="tab flexcol" data-group="primary" data-tab="combat">
+      <div class="mm-vehicle-tab-scroll">
+        <div class="mm-styled-container mm-powers-block">
+          <h3>Powers</h3>
+          <div class="mm-styled-container-body">
+            {{> "systems/marvel-multiverse/templates/actor/parts/actor-powers.hbs"}}
+          </div>
+        </div>
+        <div class="mm-styled-container">
+          <h3>Weapons</h3>
+          <div class="mm-styled-container-body">
+            {{> "systems/marvel-multiverse/templates/actor/parts/actor-vehicle-weapons.hbs"}}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {{!-- Profile & Notes Tab --}}
+    <div class="tab flexcol" data-group="primary" data-tab="profile">
+      <div class="mm-vehicle-tab-scroll">
+        <div class="mm-styled-container">
+          <h3>{{localize "MARVEL_MULTIVERSE.Vehicle.Profile"}}</h3>
+          <div class="mm-styled-container-body">
+            <div class="mm-styled-field -fill">
+              <div class="mm-styled-input">
+                {{editor system.profile target="system.profile" button=false engine="prosemirror" collaborate=false editable=editable}}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mm-styled-container">
+          <h3>{{localize "MARVEL_MULTIVERSE.Vehicle.Notes"}}</h3>
+          <div class="mm-styled-container-body">
+            <div class="mm-styled-field -fill">
+              <div class="mm-styled-input">
+                {{editor system.notes target="system.notes" button=false engine="prosemirror" collaborate=false editable=editable}}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </section>
+</form>

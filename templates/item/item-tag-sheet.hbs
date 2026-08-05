@@ -12,7 +12,7 @@
   <section class="sheet-body">
     {{!-- Attributes Tab --}}
     <div class="flexcol -gap-sm">
-      {{!-- As you add new fields, add them in here! --}}
+      {{> "systems/marvel-multiverse/templates/item/parts/item-source.hbs"}}
       <div class="mm-styled-field -fill">
         <label class="mm-styled-label -align-left rollable" for="system.description" data-label="description"><span>Description</span></label>
         <div class="mm-styled-input">
@@ -20,7 +20,13 @@
         </div>
       </div>
       <div class="mm-styled-field -fill">
-        <label class="mm-styled-label -align-left"><span>restriction</span></label>
+        <label class="mm-styled-label -align-left"><span>Detail</span></label>
+        <div class="mm-styled-input">
+          <input type="text" name="system.detail" value="{{system.detail}}" data-dtype="String" placeholder="e.g. Fire, Government Agency, etc."/>
+        </div>
+      </div>
+      <div class="mm-styled-field -fill">
+        <label class="mm-styled-label -align-left"><span>Restriction</span></label>
         <div class="mm-styled-input">
           <input type="text" name="system.restriction" value="{{system.restriction}}" data-dtype="String"/>
         </div>

@@ -45,7 +45,8 @@ export class MarvelMultiverseItem extends Item {
    */
   async roll() {
     // Initialize chat data.
-    const speaker = ChatMessage.getSpeaker({ actor: this.actor });
+    const tokenDoc = this.actor?.token ?? canvas.tokens?.controlled?.find(t => t.actor?.id === this.actor?.id)?.document ?? this.actor?.getActiveTokens()?.[0]?.document;
+    const speaker = ChatMessage.getSpeaker({ actor: this.actor, token: tokenDoc });
     const rollMode = game.settings.get("core", "rollMode");
     let label = `ability: ${
       CONFIG.MARVEL_MULTIVERSE.damageAbility[this.system.ability]
@@ -53,6 +54,14 @@ export class MarvelMultiverseItem extends Item {
     label = this.system.damageType
       ? `${label}<br/>damagetype: ${this.system.damageType}`
       : label;
+    label =
+      this.system.isElemental && this.system.element
+        ? `${label}<br/>element: ${this.system.element}`
+        : label;
+
+    if (this.system.isElemental && this.system.element) {
+      label += `<br/>element: ${this.system.element}`;
+    }
 
     console.log(
       `damageType: ${this.system.damageType} item.roll() : label: ${label}`

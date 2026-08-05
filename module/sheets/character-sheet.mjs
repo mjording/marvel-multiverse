@@ -2,12 +2,13 @@ import {
   onManageActiveEffect,
   prepareActiveEffectCategories,
 } from "../helpers/effects.mjs";
+import { linkForm, unlinkForm, switchForm, validateFormLink } from "../helpers/alternate-forms.mjs";
 
 /**
- * Extend the basic ActorSheet with some very simple modifications
- * @extends {ActorSheet}
+ * Extend the basic actor sheet with some very simple modifications
+ * @extends {foundry.appv1.sheets.ActorSheet}
  */
-export class MarvelMultiverseCharacterSheet extends ActorSheet {
+export class MarvelMultiverseCharacterSheet extends foundry.appv1.sheets.ActorSheet {
   /** @override */
   static get defaultOptions() {
     // biome-ignore lint/complexity/noThisInStatic: <explanation>
@@ -63,15 +64,32 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
       ])
     );
 
-    context.teamManeuverTypes = Object.fromEntries(
-      CONFIG.MARVEL_MULTIVERSE.teamManeuvers.map((teamMan) => [
-        teamMan.maneuverType.toLowerCase(),
-        teamMan.maneuverType,
-      ])
-    );
+    const named = CONFIG.MARVEL_MULTIVERSE.namedTeamManeuvers;
+    const sources = [...new Set(named.map(m => m.source))];
+
+    context.teamManeuverOptions = {
+      generic: CONFIG.MARVEL_MULTIVERSE.teamManeuvers.map(tm => ({
+        value: `generic:${tm.maneuverType.toLowerCase()}`,
+        label: tm.maneuverType,
+      })),
+      groups: sources.map(source => ({
+        label: named.find(m => m.source === source)?.sourceLabel || source,
+        options: named.filter(m => m.source === source)
+          .map(m => ({ value: `named:${m.key}`, label: `${m.team}: ${m.name}` })),
+      })),
+    };
+
+    const tm = context.system.teamManeuver;
+    context.teamManeuverSelected = tm.named
+      ? `named:${tm.named}`
+      : tm.maneuverType
+        ? `generic:${tm.maneuverType}`
+        : "";
+
     context.teamManeuverLevels = Object.fromEntries(
       [1, 2, 3].map((tml) => [tml, tml.toString()])
     );
+    context.showLevelPicker = !tm.named && !!tm.maneuverType;
 
     context.elements = Object.fromEntries(
       Object.keys(CONFIG.MARVEL_MULTIVERSE.elements).map((k) => [
@@ -80,12 +98,58 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
       ])
     );
 
+    context.mutantReputationEnabled = game.settings.get("marvel-multiverse", "mutantReputationEnabled");
+    context.mutantReputationLevels = CONFIG.MARVEL_MULTIVERSE.mutantReputationLevels;
+    const worldRepKey = game.settings.get("marvel-multiverse", "mutantReputationLevel");
+    context.worldReputationLevel = worldRepKey;
+    context.worldReputationLabel = CONFIG.MARVEL_MULTIVERSE.mutantReputationLevels[worldRepKey]?.label ?? "Neutral";
+
     // Prepare active effects
     context.effects = prepareActiveEffectCategories(
       // A generator that returns all effects stored on the actor
       // as well as any items
       this.actor.allApplicableEffects()
     );
+
+    context.enableAlternateForms = game.settings.get("marvel-multiverse", "enableAlternateForms");
+    if (context.enableAlternateForms) {
+      const alternateForms = this.actor.system.alternateForms ?? [];
+      const primaryFormIds = this.actor.system.primaryFormIds ?? [];
+      const isPrimary = alternateForms.length > 0;
+      const isAlternate = primaryFormIds.length > 0;
+
+      const formTypeLabels = {
+        cosmetic: game.i18n.localize("MARVEL_MULTIVERSE.AlternateForm.Cosmetic"),
+        powerDown: game.i18n.localize("MARVEL_MULTIVERSE.AlternateForm.PowerDown"),
+        powerSwap: game.i18n.localize("MARVEL_MULTIVERSE.AlternateForm.PowerSwap"),
+      };
+
+      const forms = alternateForms.map(f => {
+        const actor = game.actors.get(f.actorId);
+        const triggerSummary = f.triggers?.length
+          ? "Triggers: " + f.triggers.map(t => t.description).join(", ")
+          : "";
+        return {
+          ...f,
+          actor: actor ? { id: actor.id, name: actor.name, img: actor.img } : { id: f.actorId, name: "(Deleted)", img: "icons/svg/mystery-man.svg" },
+          formTypeLabel: formTypeLabels[f.formType] ?? f.formType,
+          triggerSummary,
+        };
+      });
+
+      const primaryActors = primaryFormIds.map(id => {
+        const actor = game.actors.get(id);
+        const formEntry = actor?.system.alternateForms?.find(f => f.actorId === this.actor.id);
+        return {
+          id,
+          name: actor?.name ?? "(Deleted)",
+          img: actor?.img ?? "icons/svg/mystery-man.svg",
+          formTypeLabel: formTypeLabels[formEntry?.formType] ?? "",
+        };
+      });
+
+      context.formData = { isPrimary, isAlternate, forms, primaryActors };
+    }
 
     return context;
   }
@@ -100,6 +164,8 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
   _prepareItems(context) {
     // Initialize containers.
     const gear = [];
+    const iconicItems = [];
+    const battleSuits = [];
     const origins = [];
     const occupations = [];
     const weapons = [];
@@ -120,6 +186,24 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
       // Append to origin tags traits and powers as well as origins.
       if (i.type === "occupation") {
         occupations.push(i);
+      } else if (i.type === "iconicItem") {
+        const pc = i.system.powers?.length ?? 0;
+        const rc = i.system.restrictions?.length ?? 0;
+        i.powerValue = (pc === 0 && rc === 0) ? 0 : Math.max(1, pc - rc);
+        iconicItems.push(i);
+      } else if (i.type === "battleSuit") {
+        const pc = i.system.powers?.length ?? 0;
+        const rc = i.system.restrictions?.length ?? 0;
+        i.powerValue = (pc === 0 && rc === 0) ? 0 : Math.max(1, pc - rc);
+        const parts = [];
+        const abilityLabels = { melee: "Mel", agility: "Agl", resilience: "Res", vigilance: "Vig", ego: "Ego", logic: "Log" };
+        for (const [key, label] of Object.entries(abilityLabels)) {
+          const mod = i.system.abilityModifiers?.[key] ?? 0;
+          if (mod !== 0) parts.push(`${label} ${mod > 0 ? "+" : ""}${mod}`);
+        }
+        if (i.system.rankIncrease > 0) parts.push(`Rank +${i.system.rankIncrease}`);
+        i.modifiersSummary = parts.length ? parts.join(", ") : "";
+        battleSuits.push(i);
       } else if (i.type === "item") {
         gear.push(i);
       } else if (i.type === "weapon") {
@@ -135,6 +219,8 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
 
       // Assign and return
       context.gear = gear;
+      context.iconicItems = iconicItems;
+      context.battleSuits = battleSuits;
       context.origins = origins;
       context.occupations = occupations;
       context.weapons = weapons;
@@ -189,12 +275,26 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
     html.on("click", ".item-create", this._onItemCreate.bind(this));
 
     // Delete Inventory Item
-    html.on("click", ".item-delete", (ev) => {
+    html.on("click", ".item-delete", async (ev) => {
       const li = $(ev.currentTarget).parents(".item");
-      const item = this.actor.items.get(li.data("itemId"));
-      this.actor.deleteEmbeddedDocuments("Item", [li.data("itemId")]);
+      const itemId = li.data("itemId");
+      const item = this.actor.items.get(itemId);
+      if (item?.type === "battleSuit" && item.system.equipped) {
+        await this._removeBattleSuitEffects(itemId);
+      }
+      this.actor.deleteEmbeddedDocuments("Item", [itemId]);
       li.slideUp(200, () => this.render(false));
     });
+
+    // Iconic item ownership toggle
+    html.on("change", ".iconic-ownership-toggle", async (ev) => {
+      const itemId = ev.currentTarget.dataset.itemId;
+      const item = this.actor.items.get(itemId);
+      if (item) await item.update({ "system.ownershipMode": ev.currentTarget.value });
+    });
+
+    // Battle suit equip toggle
+    html.on("click", ".battlesuit-equip-toggle", this._onToggleBattleSuitEquip.bind(this));
 
     // Active Effect management
     html.on("click", ".effect-control", (ev) => {
@@ -227,7 +327,134 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
         li.setAttribute("draggable", true);
         li.addEventListener("dragstart", handler, false);
       });
+
+      // Ability and non-combat checks are not embedded documents, so core's
+      // _onDragStart has nothing to describe them with. They carry their own
+      // drag payload instead.
+      const checkHandler = (ev) => this._onDragCheckStart(ev);
+      html
+        .find('[data-roll-type="ability"], [data-roll-type="noncom"]')
+        .each((i, el) => {
+          el.setAttribute("draggable", true);
+          el.addEventListener("dragstart", checkHandler, false);
+        });
     }
+
+    // Alternate Forms
+    html.on("click", ".alternate-form-switch", async (ev) => {
+      const targetActorId = ev.currentTarget.dataset.actorId;
+      await switchForm(this.actor, targetActorId);
+    });
+
+    html.on("click", ".alternate-form-unlink", async (ev) => {
+      const targetActorId = ev.currentTarget.dataset.actorId;
+      await unlinkForm(this.actor, targetActorId);
+      this.render(false);
+    });
+
+    html.on("click", ".alternate-form-edit", async (ev) => {
+      const targetActorId = ev.currentTarget.dataset.actorId;
+      const targetActor = game.actors.get(targetActorId);
+      if (targetActor) targetActor.sheet.render(true);
+    });
+
+    html.on("click", ".alternate-form-add", async () => {
+      this._onAddAlternateForm();
+    });
+  }
+
+  async _onAddAlternateForm() {
+    const formTypes = {};
+    for (const [key, label] of Object.entries(CONFIG.MARVEL_MULTIVERSE.alternateFormTypes)) {
+      formTypes[key] = game.i18n.localize(label);
+    }
+
+    const availableActors = game.actors.filter(a => {
+      if (a.id === this.actor.id) return false;
+      if (!["character", "npc"].includes(a.type)) return false;
+      if ((a.system.alternateForms ?? []).length > 0) return false;
+      return true;
+    });
+
+    const content = await foundry.applications.handlebars.renderTemplate(
+      "systems/marvel-multiverse/templates/dialogs/add-form-dialog.hbs",
+      { availableActors, formTypes, triggers: [] }
+    );
+
+    new Dialog({
+      title: game.i18n.localize("MARVEL_MULTIVERSE.AlternateForm.AddForm"),
+      content,
+      buttons: {
+        add: {
+          icon: '<i class="fas fa-plus"></i>',
+          label: game.i18n.localize("MARVEL_MULTIVERSE.AlternateForm.AddForm"),
+          callback: async (html) => {
+            const actorId = html.find('select[name="actorId"]').val();
+            const formType = html.find('select[name="formType"]').val();
+            if (!actorId) return;
+
+            const triggers = [];
+            html.find(".trigger-row").each((i, row) => {
+              const desc = $(row).find('input[name^="triggers"][name$=".description"]').val();
+              const resistable = $(row).find('input[name^="triggers"][name$=".resistable"]').is(":checked");
+              const tn = Number($(row).find('input[name^="triggers"][name$=".tn"]').val()) || 0;
+              if (desc) triggers.push({ description: desc, resistable, tn });
+            });
+
+            const alternateActor = game.actors.get(actorId);
+            const validation = validateFormLink(this.actor, alternateActor);
+            if (!validation.valid) {
+              ui.notifications.warn(validation.reason);
+              return;
+            }
+
+            await linkForm(this.actor, actorId, formType, triggers);
+            this.render(false);
+          },
+        },
+        cancel: {
+          icon: '<i class="fas fa-times"></i>',
+          label: "Cancel",
+        },
+      },
+      default: "add",
+      render: (html) => {
+        html.find(".trigger-add").on("click", () => {
+          const list = html.find(".trigger-list");
+          const idx = list.find(".trigger-row").length;
+          list.append(`
+            <div class="trigger-row flexrow" data-index="${idx}">
+              <input type="text" name="triggers.${idx}.description" value="" placeholder="e.g., Anger, Full Moon" />
+              <label><input type="checkbox" name="triggers.${idx}.resistable" checked /> Resistable</label>
+              <input type="number" name="triggers.${idx}.tn" value="0" min="0" placeholder="TN" style="width:60px" />
+              <a class="trigger-remove" data-index="${idx}"><i class="fas fa-trash"></i></a>
+            </div>
+          `);
+        });
+        html.on("click", ".trigger-remove", (ev) => {
+          $(ev.currentTarget).closest(".trigger-row").remove();
+        });
+      },
+    }).render(true);
+  }
+
+  /**
+   * Build the hotbar drag payload for an ability or non-combat check.
+   * @param {DragEvent} event   The originating dragstart event
+   * @private
+   */
+  _onDragCheckStart(event) {
+    const { rollType, abilityKey } = event.currentTarget.dataset;
+    if (!abilityKey) return;
+    event.dataTransfer.setData(
+      "text/plain",
+      JSON.stringify({
+        type: "MarvelMultiverseCheck",
+        actorUuid: this.actor.uuid,
+        rollType,
+        abilityKey,
+      })
+    );
   }
 
   /**
@@ -368,6 +595,74 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
     }
   }
 
+  async _onToggleBattleSuitEquip(event) {
+    event.preventDefault();
+    const itemId = event.currentTarget.dataset.itemId;
+    const item = this.actor.items.get(itemId);
+    if (!item) return;
+
+    if (item.system.equipped) {
+      await this._removeBattleSuitEffects(itemId);
+      await item.update({ "system.equipped": false });
+    } else {
+      for (const other of this.actor.items.filter(i => i.type === "battleSuit" && i.system.equipped)) {
+        await this._removeBattleSuitEffects(other.id);
+        await other.update({ "system.equipped": false });
+      }
+      await item.update({ "system.equipped": true });
+      await this._applyBattleSuitEffects(item);
+    }
+  }
+
+  async _removeBattleSuitEffects(itemId) {
+    const effects = this.actor.effects.filter(e => e.flags?.["marvel-multiverse"]?.battleSuitId === itemId);
+    if (effects.length) {
+      await this.actor.deleteEmbeddedDocuments("ActiveEffect", effects.map(e => e.id));
+    }
+  }
+
+  async _applyBattleSuitEffects(item) {
+    const abilityMap = { melee: "mle", agility: "agl", resilience: "res", vigilance: "vig", ego: "ego", logic: "log" };
+    const changes = [];
+    for (const [suitKey, actorKey] of Object.entries(abilityMap)) {
+      const mod = item.system.abilityModifiers[suitKey];
+      if (mod !== 0) {
+        changes.push({ key: `system.abilities.${actorKey}.value`, mode: 2, value: mod.toString() });
+      }
+    }
+    if (item.system.rankIncrease > 0) {
+      changes.push({ key: "system.attributes.rank.value", mode: 2, value: item.system.rankIncrease.toString() });
+    }
+    if (changes.length) {
+      await ActiveEffect.create({
+        name: `Battle Suit: ${item.name}`,
+        img: item.img,
+        changes: changes,
+        flags: { "marvel-multiverse": { battleSuitId: item.id } }
+      }, { parent: this.actor });
+    }
+  }
+
+  async _updateObject(event, formData) {
+    const selection = formData["system.teamManeuver._selection"];
+    if (selection !== undefined) {
+      delete formData["system.teamManeuver._selection"];
+      if (selection.startsWith("generic:")) {
+        formData["system.teamManeuver.maneuverType"] = selection.slice(8);
+        formData["system.teamManeuver.named"] = "";
+      } else if (selection.startsWith("named:")) {
+        formData["system.teamManeuver.named"] = selection.slice(6);
+        formData["system.teamManeuver.maneuverType"] = "";
+        formData["system.teamManeuver.level"] = null;
+      } else {
+        formData["system.teamManeuver.maneuverType"] = "";
+        formData["system.teamManeuver.named"] = "";
+        formData["system.teamManeuver.level"] = null;
+      }
+    }
+    return super._updateObject(event, formData);
+  }
+
   /**
    * Handle clickable rolls.
    * @param {Event} event   The originating click event
@@ -398,7 +693,12 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
         ? `${label}<br/>damagetype: ${dataset.damagetype}`
         : label;
 
-      const speaker = ChatMessage.getSpeaker({ actor: this.actor });
+      if (item?.system?.isElemental && item?.system?.element) {
+        label += `<br/>element: ${item.system.element}`;
+      }
+
+      const tokenDoc = this.actor.token ?? canvas.tokens?.controlled?.find(t => t.actor?.id === this.actor.id)?.document ?? this.actor.getActiveTokens()?.[0]?.document;
+      const speaker = ChatMessage.getSpeaker({ actor: this.actor, token: tokenDoc });
       const rollMode = game.settings.get("core", "rollMode");
 
       if (item?.system?.description) {
@@ -410,6 +710,15 @@ export class MarvelMultiverseCharacterSheet extends ActorSheet {
             item.system.effect ? item.system.effect : ""
           }</div>`,
         });
+      }
+
+      if (dataset.abilityKey === "ego" && game.settings.get("marvel-multiverse", "mutantReputationEnabled")) {
+        const repOverride = this.actor.system.mutantReputation;
+        const repKey = repOverride !== "world" ? repOverride : game.settings.get("marvel-multiverse", "mutantReputationLevel");
+        const repConfig = CONFIG.MARVEL_MULTIVERSE.mutantReputationLevels[repKey];
+        if (repConfig && repKey !== "neutral") {
+          label += `<br/><div style="margin-top:4px;padding:2px 6px;background:#5c3d6e;color:#fff;border-radius:3px;font-size:11px;"><b>Mutant Reputation (${repConfig.label}):</b> ${repConfig.effect}</div>`;
+        }
       }
 
       const roll = new CONFIG.Dice.MarvelMultiverseRoll(
